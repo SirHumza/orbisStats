@@ -23,3 +23,19 @@ $(BUILD)/sampler_fixture: src/sampler.c src/sampler.h src/event.h tests/sampler_
 	mkdir -p $(BUILD)
 	$(CC) $(WARN) $(CFLAGS) -Isrc src/sampler.c tests/sampler_fixture.c $(LDFLAGS) -o $@
 test: $(BUILD)/sampler_fixture
+
+# Type-check two public declarations only. Produces a relocatable object, not
+# a payload. Both symbols must remain unresolved; no SDK libraries are linked.
+PS4_CLANG ?= clang
+PS4_LLVM_NM ?= llvm-nm
+.PHONY: ps4-header-probe
+ps4-header-probe:
+	test -f "$(OO_PS4_TOOLCHAIN)/include/orbis/SystemService.h"
+	test -f "$(OO_PS4_TOOLCHAIN)/include/orbis/UserService.h"
+	mkdir -p $(BUILD)
+	"$(PS4_CLANG)" --target=x86_64-unknown-freebsd12 -ffreestanding $(WARN) \
+	    -isystem "$(OO_PS4_TOOLCHAIN)/include" -c tools/foreground_header_probe.c \
+	    -o "$(BUILD)/foreground_header_probe.o"
+	"$(PS4_LLVM_NM)" -u "$(BUILD)/foreground_header_probe.o"
+	@test "$$("$(PS4_LLVM_NM)" -u -j "$(BUILD)/foreground_header_probe.o")" = \
+	    "$$(printf '%s\n' sceSystemServiceGetAppIdOfBigApp sceUserServiceGetForegroundUser)"
