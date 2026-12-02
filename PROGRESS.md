@@ -1,0 +1,10 @@
+# Progress
+
+- **M0 host checks pass on Linux.** Implemented the append/replay CLI,
+  interrupted-write recovery, private-title filtering, offline export and
+  benchmark. 100,000 synthetic sessions reconcile; verify 0.289 s and export
+  0.339 s in this run. Normal tests, ASan/UBSan workaround and seven mutation
+  checks passed. [Commands and evidence](docs/M0.md).
+- **M1, M2 and release gates are not verified.** No PS4 tests, actual power
+  cuts, hardware compatibility claims or GoldHEN dataset import. macOS
+  build/test also remains to run. [Prior art and ownership](docs/PRIOR_ART.md).
