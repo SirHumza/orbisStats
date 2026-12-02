@@ -1,46 +1,40 @@
 # orbisStats — roadmap
 
-Correctness first. A dashboard on top of unverified arithmetic is worse than no
-dashboard, because it looks authoritative.
+The product is a local, offline PlayStation Wrapped recap built from imported
+GoldHEN lifetime counters. The canonical scope, data contract, and acceptance
+criteria live in [plan.md](plan.md).
 
-## M0 — Semantics on paper, then a host model
-- Write the session/time model as executable host code: transitions in, totals out.
-- Property tests: monotonic input, backward clock jumps, duplicate close, crash
-  between append and snapshot, suspend-shaped gaps.
-- Exit: 100k synthetic sessions reconcile; every property has a failing case that
-  proves the test can fail.
+## M1 — Validated GoldHEN input
 
-## M1 — Console sampler
-- Foreground sampling via `libSceSystemService`, adaptive interval, debounce,
-  user generation, unknown-interval marking.
-- Exit: 30-minute real session on the FW 9.00 console records a duration within a
-  stated tolerance; suspend during session produces unknown, not extra time; klog
-  clean.
+- Accept normalized JSON record arrays or an object containing `source` and
+  `records`.
+- Validate title/title ID, launch count, and playtime seconds without guessing
+  units or accepting negative/fractional values.
+- Keep imported data in its own labeled namespace.
+- Exit: malformed and ambiguous inputs fail clearly; imported counters reconcile
+  unchanged.
 
-## M2 — Ledger durability
-- Append-only records, idempotent close, single coarse checkpoint.
-- Exit: induced power cut (pull power mid-session) recovers exactly once, pasted
-  evidence; second cut during recovery also recovers.
+## M2 — Lifetime Wrapped export
 
-## M3 — GoldHEN import
-- Read-only import into a separate namespace, labelled in every view.
-- Exit: 57 records land unchanged; observed totals unchanged; a viewer cannot tell
-  the two apart only if explicitly told the label, which the UI must prevent.
+- Generate a static, responsive, self-contained HTML recap.
+- Show total time, launches, title count, longest-played title, most-launched
+  title, and top five by time.
+- Escape imported strings; include no scripts, remote URLs, or external assets.
+- State that the data is imported, lifetime-scoped, and approximate.
+- Exit: empty and populated datasets render accurately; output meets the offline
+  and privacy requirements in `plan.md`.
 
-## M4 — Export
-- Allowlisted view model → static HTML with inlined CSS and generated SVG.
-- Exit: 100k sessions export within stated time; allowlist diff test proves no
-  unintended field can render; zero external URLs in output.
+## M3 — Evidence and release
 
-## M5 — Release
-- Firmware matrix, uninstall residue check, README states exactly which numbers are
-  observed, imported, or unknown.
+- Document the normalized input contract and exact export command.
+- Verify valid/invalid inputs and output privacy properties.
+- Import the reference console's 57 rows only when raw rows and units are
+  available; do not reconstruct a personal dataset from aggregate leaders.
+- Exit: release notes distinguish verified behavior from the still-unverified
+  GoldHEN source format and hardware behavior.
 
-## Deliberately not scheduled
-- Remote sync, account linking, leaderboard, trophy correlation.
-- Real-time dashboard (needs a network listener that the threat model has not
-  justified).
+## Not in scope
 
-## Cross-project notes
-- Shares the sampler shape and the extra-time/guest rules with orbisRPC 2.0's play
-  ledger. Duplicating the ledger is a bug; decide one owner before both ship.
+Console sampling, session timing, append-only ledger, calendar-year recaps,
+remote sync, accounts, social comparison, and telemetry. If trustworthy dated
+session data becomes available, revise `plan.md` before adding date-based stories.

@@ -64,3 +64,13 @@ orbisStats fills: keep raw sessions so any aggregate can be recomputed.
   test.
 - `[fact]` Offline HTML with no external assets is achievable with inlined CSS and
   no scripts; charts must be drawn as SVG generated at export time.
+
+## 7. Scope note for PlayStation Wrapped
+
+The evidence above contains aggregate per-title counts and rough lifetime
+counters, but no raw per-session dates. It can support a lifetime recap after the
+raw records and units are obtained; it cannot support a calendar-year Wrapped
+story. The reference-console leader values are historical evidence only and
+must not be presented as another user's recap or used to synthesize its missing
+55 rows. The [canonical plan](plan.md) records this boundary and the normalized
+input contract.

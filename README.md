@@ -1,18 +1,20 @@
 # orbisStats
 
-A trustworthy local play ledger for jailbroken PS4. It records per-title active
-time, sessions, and last-played, keeps everything on console, and exports a
-static dashboard. It exists because the playtime counters available today
-disagree with themselves.
+orbisStats creates a private, offline PlayStation Wrapped recap from imported
+GoldHEN per-title play statistics. It summarizes lifetime playtime, launches,
+and top games in a self-contained HTML page.
 
-**Status:** design stage. M0 is the executable host model and crash-safe ledger.
+GoldHEN provides aggregate counters in the evidence currently available; no
+verified per-session dates are present. The recap is therefore lifetime-only,
+labels all values as imported, and never blends them with observed session data.
+Its counters may be approximate. See [the scope and implementation plan](plan.md)
+for the input contract and acceptance criteria, [research notes](research.md)
+for the source evidence, and [roadmap](roadmap.md) for milestones.
 
-- [Build brief](Prompt.md)
-- [Research notes](research.md)
-- [Roadmap](roadmap.md)
-- [Dot agent prompt](DOT_PROMPT.md)
+## Status
 
-Reference implementation: [orbisRPC](https://github.com/SirHumza/orbisRPC).
+Design and host-side export are in progress. The exact GoldHEN source export
+format and its time units still need verification before direct console import.
 
 ## License
 
