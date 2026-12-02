@@ -1,19 +1,15 @@
 # orbisStats
 
-A trustworthy local play ledger for jailbroken PS4. It records per-title active
-time, sessions, and last-played, keeps everything on console, and exports a
-static dashboard. It exists because the playtime counters available today
-disagree with themselves.
+An independent local playtime ledger for PS4 homebrew. It separates time
+observed with trustworthy clocks from unknown intervals. No telemetry, online
+account, or trophy integration.
 
-**Status:** design stage. M0 is the executable host model and crash-safe ledger.
+**Current status: host prototype.** No PS4 installer or firmware compatibility
+is claimed. Start with [INSTALL.md](INSTALL.md) and see [M0 evidence](docs/M0.md)
+for measured checks and known limits.
 
-- [Build brief](Prompt.md)
-- [Research notes](research.md)
-- [Roadmap](roadmap.md)
-- [Dot agent prompt](DOT_PROMPT.md)
+The observed ledger is separate from orbisRPC presence timing and from any
+future imported GoldHEN counters. Raw journals may contain past title IDs.
+Use the filtered HTML report, not a raw journal, when sharing stats.
 
-Reference implementation: [orbisRPC](https://github.com/SirHumza/orbisRPC).
-
-## License
-
-Not chosen yet. Treat as all rights reserved until a license is added.
+See [Prompt.md](Prompt.md), [roadmap.md](roadmap.md) and [PRIOR_ART.md](docs/PRIOR_ART.md).
