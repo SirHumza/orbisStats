@@ -9,9 +9,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "event.h"
+#include "sampler.h"
 
 enum { LINE=384, MAX_GAP=300000, SKEW=5000, SESSION_CAPACITY_LIMIT=1048576 };
+static const char ledger_header[]="orbisstats-ledger/1\n";
 static const char *const kinds[]={"START","STOP","SUSPEND","RESUME","CLOCK_JUMP","PRIVATE","TICK"};
 typedef struct { uint64_t id, seq, wall, mono, last_played, active, unknown;
     bool closed, paused, unknown_unbounded; Event close_event; char title[NAME]; } Session;
@@ -140,7 +141,7 @@ static bool apply(Ledger *l, const Event *e) {
 }
 static bool replay(FILE *file, Ledger *l) {
     char line[LINE], expected[9];
-    if (!fgets(line,sizeof line,file)||strcmp(line,"orbisstats-ledger/1\n")) return false;
+    if (!fgets(line,sizeof line,file)||strcmp(line,ledger_header)) return false;
     l->complete=ftello(file);
     if(l->complete<0) return false;
     for (;;) {
@@ -319,8 +320,15 @@ static bool write_all(int fd,const char *data,size_t len) {
     }
     return true;
 }
+static bool append_event(int fd,const Event *e) {
+    char body[LINE], line[LINE];
+    int b=format_body(body,sizeof body,e);
+    if(b<0||(size_t)b>=sizeof body) return false;
+    int n=snprintf(line,sizeof line,"%s %08"PRIx32"\n",body,fingerprint(body));
+    return n>=0&&(size_t)n<sizeof line&&write_all(fd,line,(size_t)n);
+}
 static int record(int fd,const char *path,Ledger *l,Event *e) {
-    char body[LINE], line[LINE], summary[LINE];
+    char summary[LINE];
     if(e->k==STOP&&l->cap) {
         const Session *previous=bucket(l->sessions,l->cap,e->id);
         if(previous->id&&previous->closed&&same_event(e,&previous->close_event))
@@ -328,25 +336,122 @@ static int record(int fd,const char *path,Ledger *l,Event *e) {
     }
     if(!apply(l,e)||!total_line(summary,sizeof summary,l)) return fail("invalid transition");
     if(l->torn&&ftruncate(fd,l->complete)<0) return fail("cannot rewind torn record");
-    int b=format_body(body,sizeof body,e);
-    if(b<0||(size_t)b>=sizeof body) return fail("record too long");
-    int n=snprintf(line,sizeof line,"%s %08"PRIx32"\n",body,fingerprint(body));
-    if(n<0||(size_t)n>=sizeof line||lseek(fd,0,SEEK_END)<0||
-       !write_all(fd,line,(size_t)n)||fsync(fd)<0) return fail("ledger append failed; inspect before retry");
+    if(lseek(fd,0,SEEK_END)<0||!append_event(fd,e)||fsync(fd)<0)
+        return fail("ledger append failed; inspect before retry");
     if(!snapshot(path,summary))
         fprintf(stderr,"orbisstats: committed; snapshot refresh failed, run repair-cache\n");
     return 0;
 }
+/* A foreground trace is one authorized profile and one monotonic clock
+ * domain. Build a private sibling, validate every transition using the real
+ * ledger model, and publish the completed inode exclusively. */
+enum { TRACE_MAX_ROWS=250000, TRACE_MAX_GAP_MS=6000 };
+static int trace_line(FILE *input,char *line,size_t cap) {
+    size_t n=0;
+    for(;;) {
+        int c=fgetc(input);
+        if(c==EOF) return (n||ferror(input))?-1:0;
+        if(c=='\n'){line[n]=0;return 1;}
+        if(c==0||n==cap-1) return -1;
+        line[n++]=(char)c;
+    }
+}
+static bool trace_parse(char *line,Observation *o) {
+    char *fields[4];
+    fields[0]=line;
+    for(size_t i=1;i<4;i++){
+        char *sep=strchr(fields[i-1],'\t');
+        if(!sep) return false;
+        *sep=0;fields[i]=sep+1;
+    }
+    const char *const names[]={"TITLE","IDLE","UNKNOWN","SUSPENDED","GUEST"};
+    size_t k=0;
+    while(k<sizeof names/sizeof names[0]&&strcmp(fields[2],names[k])) k++;
+    if(k==sizeof names/sizeof names[0]||!number(fields[0],&o->wall)||
+       !number(fields[1],&o->mono)||!o->mono) return false;
+    o->k=(ObsKind)k;o->generation=o->k==OBS_GUEST?0:1;o->title=NULL;
+    if(o->k==OBS_TITLE) {
+        if(!label(fields[3])||!strcmp(fields[3],"-")) return false;
+        o->title=fields[3];
+    } else if(strcmp(fields[3],"-")) return false;
+    return true;
+}
+static bool trace_store(int out,Ledger *ledger,const SampleBatch *batch) {
+    for(size_t i=0;i<batch->count;i++)
+        if(batch->generations[i]!=1||!apply(ledger,&batch->events[i])||
+           !append_event(out,&batch->events[i])) return false;
+    return true;
+}
+static bool trace_observe(int out,Ledger *ledger,Sampler *state,const Observation *obs) {
+    SampleBatch batch;
+    Sampler next;
+    if(!sampler_step(state,obs,&next,&batch)||!trace_store(out,ledger,&batch)) return false;
+    *state=next;
+    return true;
+}
+static int ingest(const char *source,const char *target) {
+    bool pipe_in=!strcmp(source,"-");
+    FILE *input=stdin;
+    if(!pipe_in) {
+        struct stat st;
+        int fd=open(source,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+        if(fd<0) return fail("cannot open trace");
+        if(fstat(fd,&st)<0||!S_ISREG(st.st_mode)||!(input=fdopen(fd,"r"))){
+            close(fd);return fail("trace is not a readable regular file");
+        }
+    }
+    char temp[4096], line[LINE], summary[LINE];
+    int out=suffix(temp,sizeof temp,target,".ingest.XXXXXX")?mkstemp(temp):-1;
+    if(out<0){if(!pipe_in) fclose(input);return fail("cannot stage new ledger");}
+    bool ok=trace_line(input,line,sizeof line)==1&&!strcmp(line,"orbisstats-trace/1")&&
+        write_all(out,ledger_header,sizeof ledger_header-1);
+    Ledger ledger={0};
+    Sampler state=sampler_init(1);
+    size_t rows=0;
+    uint64_t wall=0,mono=0;
+    while(ok) {
+        int read_result=trace_line(input,line,sizeof line);
+        if(read_result==0) break;
+        Observation o;
+        rows++;
+        if(read_result<0||rows>TRACE_MAX_ROWS||!trace_parse(line,&o)||o.mono<=mono) {
+            ok=false;break;
+        }
+        if(mono&&o.k!=OBS_GUEST) {
+            uint64_t md=o.mono-mono,wd=o.wall>=wall?o.wall-wall:0;
+            uint64_t drift=md>wd?md-wd:wd-md;
+            if(md>TRACE_MAX_GAP_MS||!wall||!o.wall||o.wall<wall||drift>SKEW){
+                const Observation gap={.k=OBS_UNKNOWN,.generation=1,.wall=wall,.mono=mono};
+                ok=trace_observe(out,&ledger,&state,&gap);
+            }
+        }
+        if(ok) ok=trace_observe(out,&ledger,&state,&o);
+        wall=o.wall;mono=o.mono;
+    }
+    if(!pipe_in&&fclose(input)!=0) ok=false;
+    SampleBatch finish;
+    ok=ok&&rows>0&&sampler_finish(&state,&finish)&&trace_store(out,&ledger,&finish)&&
+        !ledger.open&&total_line(summary,sizeof summary,&ledger)&&fsync(out)==0;
+    if(close(out)!=0) ok=false;
+    int status=1;
+    if(!ok) {
+        fprintf(stderr,"orbisstats: trace rejected near line %zu; no ledger published\n",rows+1);
+    } else if(link(temp,target)!=0) status=fail("cannot publish new ledger (destination must not exist)");
+    else {fputs(summary,stdout); status=0;}
+    unlink(temp);
+    free(ledger.sessions); free(ledger.hidden);
+    return status;
+}
 int main(int argc,char **argv) {
-    const char *usage="usage: orbisstats init <ledger> | verify <ledger> | export <ledger> <html> | repair-cache <ledger> | recover <ledger> | import-legacy <ledger> <legacy-log> <html> --own-profile | record <ledger> <profile> <kind> <id> <seq> <wall-ms> <mono-ms> <title-or-dash>";
+    const char *usage="usage: orbisstats ingest <trace-or-dash> <new-ledger> | init <ledger> | verify <ledger> | export <ledger> <html> | repair-cache <ledger> | recover <ledger> | import-legacy <ledger> <legacy-log> <html> --own-profile | record <ledger> <profile> <kind> <id> <seq> <wall-ms> <mono-ms> <title-or-dash>";
     if(argc<3) return fail(usage);
     const char *cmd=argv[1],*path=argv[2];
     bool importing=!strcmp(cmd,"import-legacy"), write_record=!strcmp(cmd,"record"), repair=!strcmp(cmd,"repair-cache"), recover=!strcmp(cmd,"recover"), check=!strcmp(cmd,"verify"), export_view=!strcmp(cmd,"export");
+    if(argc==4&&!strcmp(cmd,"ingest")) return ingest(path,argv[3]);
     if(argc==3&&!strcmp(cmd,"init")) {
         int fd=exclusive_output(path);
         if(fd<0) return fail("cannot exclusively create ledger");
-        const char header[]="orbisstats-ledger/1\n";
-        bool ok=write_all(fd,header,sizeof header-1)&&fsync(fd)==0;
+        bool ok=write_all(fd,ledger_header,sizeof ledger_header-1)&&fsync(fd)==0;
         if (close(fd)<0) ok=false;
         return ok?0:fail("cannot initialize ledger");
     }
@@ -363,7 +468,7 @@ int main(int argc,char **argv) {
     struct stat st;
     if(fd<0) return fail("cannot open ledger");
     if(fstat(fd,&st)<0||!S_ISREG(st.st_mode)) {close(fd);return fail("ledger is not a regular file");}
-    const struct flock lock={.l_type=(write_record||repair)?F_WRLCK:F_RDLCK,.l_whence=SEEK_SET};
+    const struct flock lock={.l_type=(write_record||repair||recover)?F_WRLCK:F_RDLCK,.l_whence=SEEK_SET};
     if(fcntl(fd,F_SETLK,&lock)<0) {close(fd);return fail("ledger busy");}
     FILE *f=fdopen(fd,write_record||repair||recover?"r+":"r");
     if(!f) {close(fd);return fail("cannot read ledger");}

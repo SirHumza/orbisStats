@@ -22,4 +22,7 @@ Sampler sampler_init(uint64_t first_session_id);
  * through the sole ledger owner; stop and replay on an ambiguous append. */
 bool sampler_step(const Sampler *state, const Observation *obs,
                   Sampler *candidate, SampleBatch *batch);
+/* Close a trace after counting only its last witnessed active checkpoint.
+ * The end remains unbounded rather than guessing what happened after it. */
+bool sampler_finish(const Sampler *state, SampleBatch *batch);
 #endif

@@ -21,3 +21,8 @@
   FreeBSD-target relocatable object for two public user/app declarations,
   with only those two unresolved symbols. A trustworthy title, focus and
   suspend observation contract remains unverified. [Probe evidence](docs/M1.md).
+- **Foreground ingest is available in the host CLI.** Convert bounded
+  single-profile TSV input (file or stdin) into an exclusively published
+  ledger, then run ordinary verification/export. Synthetic tests cover
+  sparse gaps, guest/EOF boundaries, conversion rollback, lock contention
+  and unsafe input. This is not a console observation source.

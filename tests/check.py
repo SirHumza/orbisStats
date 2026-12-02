@@ -1,4 +1,5 @@
 """Black-box checks with synthetic IDs and no PS4, network, or account."""
+import fcntl
 import hashlib
 import re
 from pathlib import Path
@@ -197,6 +198,78 @@ def sampler_suite(root, fixture):
 
 
 
+def trace_suite(root):
+    header = b"orbisstats-trace/1\n"
+    body = header + b"""100000	1000	TITLE	CUSA-ALPHA
+100500	1500	TITLE	CUSA-ALPHA
+101500	2500	TITLE	CUSA-ALPHA
+119000	20000	TITLE	CUSA-ALPHA
+119500	20500	TITLE	CUSA-ALPHA
+120500	21500	TITLE	CUSA-ALPHA
+121500	22500	GUEST	-
+122500	23500	TITLE	CUSA-BETA
+123000	24000	TITLE	CUSA-BETA
+124000	25000	TITLE	CUSA-BETA
+"""
+    trace = root / "valid.trace"
+    trace.write_bytes(body)
+    ledger = root / "ingested.ledger"
+    expected = "sessions=2 active_ms=3000 unknown_ms=18000 unbounded_sessions=2\n"
+    assert run("ingest", trace, ledger).stdout == expected
+    assert ledger.stat().st_mode & 0o777 == 0o600
+    assert verify(ledger, 2, 3000, 18000, 2).stdout == expected
+    report = root / "ingested.html"
+    run("export", ledger, report)
+    html = report.read_text()
+    assert "CUSA-ALPHA<td>1<td>100500<td>2000<td>18000<td>1" in html
+    assert "CUSA-BETA<td>1<td>123000<td>1000<td>0<td>1" in html
+
+    raw = ledger.read_bytes()
+    run("ingest", trace, ledger, status=1)
+    assert ledger.read_bytes() == raw
+    assert trace.read_bytes() == body
+    stream = root / "stdin.ledger"
+    p = subprocess.run([BIN, "ingest", "-", stream], input=body, capture_output=True)
+    assert p.returncode == 0 and p.stdout.decode() == expected and not p.stderr
+    assert stream.read_bytes() == raw
+
+    invalid = root / "unsafe.ledger"
+    for broken in (
+        b"bad-header\n", header, body[:-1],
+        body + b"124000\t25000\tIDLE\t-\n",
+        body + b"125000\t24999\tIDLE\t-\n",
+        body + b"125000\t25001\tGUEST\tPRIVATE-TITLE\n",
+        body + b"125000\t25001\tTITLE\t<script>\n",
+        body + b"125000\t25001\tIDLE\t-\tstowaway\n",
+        body + b"125000\t25001\tIDLE\t-\x00\n",
+        body + b"125000\t25001\tTITLE\t" + b"x"*500 + b"\n",
+        body + b"18446744073709551616\t25001\tIDLE\t-\n",
+    ):
+        trace.write_bytes(broken)
+        failed = run("ingest", trace, invalid, status=1)
+        assert not invalid.exists() and not list(root.glob("unsafe.ledger.ingest.*"))
+        assert "PRIVATE-TITLE" not in failed.stderr and "<script>" not in failed.stderr
+    trace.write_bytes(header + b"".join(
+        f"{i}\t{i}\tIDLE\t-\n".encode() for i in range(1, 250002)
+    ))
+    run("ingest", trace, invalid, status=1)
+    assert not invalid.exists()
+    trace.write_bytes(body)
+    invalid.symlink_to(ledger)
+    run("ingest", trace, invalid, status=1)
+    assert invalid.is_symlink() and ledger.read_bytes() == raw
+
+    # An authorized reader may inspect an existing ledger while recovery
+    # cannot write because it must take an exclusive journal lock.
+    with ledger.open("rb") as f:
+        fcntl.lockf(f, fcntl.LOCK_SH)
+        assert "ledger busy" in run("recover", ledger, status=1).stderr
+        verify(ledger, 2, 3000, 18000, 2)
+    assert ledger.read_bytes() == raw
+    print("ok: ingest commits complete file/stdin traces, rejects malformed or unsafe input atomically, quarantines sparse gaps and EOF, and locks recovery exclusively")
+
+
+
 def bench(root):
     n = 100_000
     ledger, report = root / "load", root / "load.html"
@@ -226,5 +299,6 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         suite(Path(tmp))
         legacy_suite(Path(tmp))
+        trace_suite(Path(tmp))
         if "--sampler" in sys.argv:
             sampler_suite(Path(tmp), sys.argv[sys.argv.index("--sampler") + 1])

@@ -5,9 +5,9 @@ CFLAGS ?= -O2
 WARN = -std=c11 -Wall -Wextra -Wpedantic -Werror
 .PHONY: all test asan bench clean
 all: $(BUILD)/orbisstats
-$(BUILD)/orbisstats: src/main.c src/event.h Makefile
+$(BUILD)/orbisstats: src/main.c src/sampler.c src/sampler.h src/event.h Makefile
 	mkdir -p $(BUILD)
-	$(CC) $(WARN) $(CFLAGS) $< $(LDFLAGS) -o $@
+	$(CC) $(WARN) $(CFLAGS) src/main.c src/sampler.c $(LDFLAGS) -o $@
 test: all
 	$(PYTHON) tests/check.py $(BUILD)/orbisstats --sampler $(BUILD)/sampler_fixture
 asan:

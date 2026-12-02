@@ -24,6 +24,16 @@ static bool emit(Sampler *s,SampleBatch *b,Kind k,uint64_t wall,uint64_t mono) {
     if(k==STOP){s->id=s->seq=0;s->current[0]=0;s->paused=false;}
     return true;
 }
+static bool close_unobserved(Sampler *s,SampleBatch *b) {
+    if(!s->id) return true;
+    if(!s->paused&&s->mono!=s->last_tick&&!emit(s,b,TICK,s->wall,s->mono)) return false;
+    return emit(s,b,STOP,0,0);
+}
+bool sampler_finish(const Sampler *state,SampleBatch *b) {
+    Sampler s=*state;
+    *b=(SampleBatch){.poll_ms=IDLE_MS};
+    return close_unobserved(&s,b);
+}
 static bool pause(Sampler *s,SampleBatch *b) {
     if(!s->id||s->paused) return true;
     if(!emit(s,b,SUSPEND,s->wall,s->mono)) return false;
@@ -38,7 +48,7 @@ bool sampler_step(const Sampler *state,const Observation *o,Sampler *next,Sample
     bool guest=o->k==OBS_GUEST||!o->generation;
     if(guest||next->generation!=o->generation) {
         /* Boundary timing is not attributable to either user. */
-        if(next->id&&!emit(next,b,STOP,0,0)) return false;
+        if(!close_unobserved(next,b)) return false;
         clear_pending(next);
         next->generation=guest?0:o->generation;
         if(guest) return true;
