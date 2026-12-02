@@ -1,0 +1,30 @@
+name: Host tests
+on:
+  push:
+    branches:
+      - main
+      - 'dot/**'
+  pull_request:
+
+permissions: {}
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact public revision
+        shell: bash
+        run: |
+          git init .
+          git fetch --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Host regression
+        run: make test
+      - name: Memory and undefined behavior sanitizers
+        run: make asan
