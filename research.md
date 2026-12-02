@@ -68,9 +68,10 @@ orbisStats fills: keep raw sessions so any aggregate can be recomputed.
 ## 7. Scope note for PlayStation Wrapped
 
 The evidence above contains aggregate per-title counts and rough lifetime
-counters, but no raw per-session dates. It can support a lifetime recap after the
-raw records and units are obtained; it cannot support a calendar-year Wrapped
-story. The reference-console leader values are historical evidence only and
-must not be presented as another user's recap or used to synthesize its missing
-55 rows. The [canonical plan](plan.md) records this boundary and the normalized
-input contract.
+counters, but no raw per-session dates. This supports a lifetime recap in the
+first milestone. Later period/year recaps can use dated local sessions or
+verified GoldHEN snapshot deltas with explicit coverage; aggregate lifetime rows
+cannot be assigned invented dates. The reference-console leader values are
+historical evidence only and must not be presented as another user's recap or
+used to synthesize its missing 55 rows. A native adapter requires verification
+of GoldHEN’s actual format and units. See the [canonical plan](plan.md).

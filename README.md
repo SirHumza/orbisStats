@@ -1,20 +1,23 @@
 # orbisStats
 
-orbisStats creates a private, offline PlayStation Wrapped recap from imported
-GoldHEN per-title play statistics. It summarizes lifetime playtime, launches,
-and top games in a self-contained HTML page.
+orbisStats creates private, offline PlayStation Wrapped recaps from local play
+history. The first milestone summarizes imported GoldHEN lifetime playtime,
+launches, and top games in a self-contained HTML page. Later milestones add
+period and calendar-year recaps when dated local sessions or verified snapshot
+deltas support them.
 
-GoldHEN provides aggregate counters in the evidence currently available; no
-verified per-session dates are present. The recap is therefore lifetime-only,
-labels all values as imported, and never blends them with observed session data.
-Its counters may be approximate. See [the scope and implementation plan](plan.md)
+Current GoldHEN evidence provides aggregate counters without verified
+per-session dates, so the first recap is lifetime-only. Future period recaps
+require dated local sessions or verified snapshot deltas with explicit coverage.
+Imported counters remain labeled and separate from observed sessions; duration
+values may be approximate. See [the scope and implementation plan](plan.md)
 for the input contract and acceptance criteria, [research notes](research.md)
 for the source evidence, and [roadmap](roadmap.md) for milestones.
 
 ## Status
 
-Design and host-side export are in progress. The exact GoldHEN source export
-format and its time units still need verification before direct console import.
+Design and host-side export are in progress. A native GoldHEN adapter follows
+verification of its actual source format and time units.
 
 ## License
 
