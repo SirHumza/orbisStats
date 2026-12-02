@@ -1,5 +1,6 @@
 """Black-box checks with synthetic IDs and no PS4, network, or account."""
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -126,6 +127,58 @@ def suite(root):
           "idempotent recovery, invalid snapshot, corrupted records")
 
 
+def legacy_suite(root):
+    ledger, legacy = root / "observed", root / "legacy"
+    run("init", ledger)
+    observe(ledger, "START", 1, 1, 100000, 1, "CUSA-OBSERVED")
+    observe(ledger, "STOP", 1, 2, 101000, 1001, "-")
+    observe(ledger, "PRIVATE", 0, 0, 0, 0, "CUSA-HIDDEN")
+    observed = verify(ledger, 1, 1000).stdout
+    snapshot = ledger.with_suffix(".snapshot")
+    rows = [(f"CUSA-{i:05d}", i) for i in range(1, 58)]
+    legacy.write_text("".join(
+        f"{title} DISPLAY SECRET <script> https://invalid.example {seconds}\n"
+        for title, seconds in rows
+    ) + "CUSA-HIDDEN secret display name 99999\n")
+    originals = [p.read_bytes() for p in (ledger, snapshot, legacy)]
+    out = root / "legacy.html"
+    run("import-legacy", ledger, legacy, out, status=1)
+    assert not out.exists()
+    run("import-legacy", ledger, legacy, out, "--own-profile")
+    html = out.read_text()
+    assert observed.strip() in html
+    assert "Imported orbisRPC legacy counters" in html
+    assert "Imported rows: 57; reported seconds: 1653" in html
+    imported = html.split("<section>", 1)[1]
+    assert re.findall(r"<tr><td>([^<]+)<td>([0-9]+)\n", imported) == [
+        (title, str(seconds)) for title, seconds in rows]
+    assert "CUSA-OBSERVED" not in imported
+    assert all(x not in html for x in ("CUSA-HIDDEN", "DISPLAY SECRET", "<script", "99999", "https:", "http:"))
+    run("import-legacy", ledger, legacy, out, "--own-profile", status=1)
+    assert [p.read_bytes() for p in (ledger, snapshot, legacy)] == originals
+    verify(ledger, 1, 1000)
+
+    bad = root / "bad-import"
+    unused = root / "bad-import.html"
+    for invalid in (
+        b"CUSA-00001 name 1", b"CUSA-00001 name 0\n", b"CUSA-00001 name -1\n",
+        b"CUSA-00001 name 18446744073709551616\n",
+        b"CUSA-00001 name 18446744073709551615\nCUSA-00002 name 1\n",
+        b"CUSA-FOO name 1\x00\n", b"<injection> name 100\n",
+        b"T " + b"x" * 1024 + b" 1\n", b"a" * (1024 * 1024 + 1),
+    ):
+        bad.write_bytes(invalid)
+        assert "invalid or unreadable" in run("import-legacy", ledger, bad, unused,
+                                             "--own-profile", status=1).stderr
+        assert not unused.exists()
+    bad.unlink()
+    bad.symlink_to(legacy)
+    run("import-legacy", ledger, bad, unused, "--own-profile", status=1)
+    assert not unused.exists()
+    print("ok: 57 synthetic legacy rows preserved, one private row excluded, observed totals and input bytes unchanged, malformed and oversized inputs fail closed")
+
+
+
 def bench(root):
     n = 100_000
     ledger, report = root / "load", root / "load.html"
@@ -154,3 +207,4 @@ with tempfile.TemporaryDirectory() as tmp:
         bench(Path(tmp))
     else:
         suite(Path(tmp))
+        legacy_suite(Path(tmp))

@@ -19,6 +19,9 @@ typedef struct { uint64_t id, seq, wall, mono, last_played, active, unknown;
 typedef struct { Session *sessions; size_t len, cap; char (*hidden)[NAME]; size_t hides, hcap;
     uint64_t open; off_t complete; bool torn; } Ledger;
 typedef struct { uint64_t sessions, active, unknown, unbounded; } Totals;
+enum { LEGACY_ROW_LIMIT=8192, LEGACY_RECORD_LIMIT=1024, LEGACY_FILE_LIMIT=1024*1024 };
+typedef struct { char title[NAME]; uint64_t seconds; } LegacyRow;
+typedef struct { LegacyRow *rows; size_t len, cap; uint64_t total; } Legacy;
 
 static bool label(const char *s) {
     size_t i=0;
@@ -187,6 +190,59 @@ static int title_order(const void *a,const void *b) {
     if(by_title) return by_title;
     return (x->id>y->id)-(x->id<y->id);
 }
+/* orbisRPC's legacy format is title, arbitrary display-name field, and seconds.
+ * We deliberately drop names, never infer a user, and never write source data. */
+static bool load_legacy(const char *path,const Ledger *privacy,Legacy *legacy) {
+    int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    struct stat st;
+    if(fd<0) return false;
+    if(fstat(fd,&st)<0||!S_ISREG(st.st_mode)||st.st_size>LEGACY_FILE_LIMIT) {close(fd);return false;}
+    FILE *f=fdopen(fd,"r");
+    if(!f){close(fd);return false;}
+    bool ok=true;
+    size_t read_bytes=0, entries=0;
+    for(;;) {
+        char line[LEGACY_RECORD_LIMIT];
+        int c; size_t n=0;
+        while((c=fgetc(f))!=EOF) {
+            if(++read_bytes>LEGACY_FILE_LIMIT||c==0) {ok=false;break;}
+            if(c=='\n') break;
+            if(n>=sizeof line-1) {ok=false;break;}
+            line[n++]=(char)c;
+        }
+        if(!ok||c==EOF){ok=ok&&!n&&!ferror(f);break;}
+        if(++entries>LEGACY_ROW_LIMIT){ok=false;break;}
+        line[n]=0;
+        char *sep=strchr(line,' '), *end=strrchr(line,' ');
+        uint64_t seconds;
+        if(!sep||!end||end<=sep+1||!number(end+1,&seconds)||seconds==0){ok=false;break;}
+        *sep=0;
+        if(!label(line)||!strcmp(line,"-")){ok=false;break;}
+        if(hidden(privacy,line)) continue;
+        if(!sum(&legacy->total,seconds)){ok=false;break;}
+        if(legacy->len==legacy->cap){
+            size_t cap=legacy->cap?legacy->cap*2:32;
+            LegacyRow *d=realloc(legacy->rows,cap*sizeof *d);
+            if(!d){ok=false;break;}
+            legacy->rows=d;legacy->cap=cap;
+        }
+        LegacyRow *row=&legacy->rows[legacy->len++];
+        strcpy(row->title,line);row->seconds=seconds;
+    }
+    fclose(f); return ok;
+}
+static bool legacy_catalog(FILE *f,const Legacy *legacy) {
+    if(fprintf(f,"<section><h2>Imported orbisRPC legacy counters</h2>"
+        "<p>Observed totals above do not include these rows. The legacy format "
+        "has no profile, timestamp or uncertainty metadata. This is not a "
+        "GoldHEN import.</p><p>Imported rows: %zu; reported seconds: %"PRIu64"</p>"
+        "<table><thead><tr><th>Title ID<th>Reported seconds</thead><tbody>\n",
+        legacy->len,legacy->total)<0) return false;
+    for(size_t i=0;i<legacy->len;i++)
+        if(fprintf(f,"<tr><td>%s<td>%"PRIu64"\n",legacy->rows[i].title,
+            legacy->rows[i].seconds)<0) return false;
+    return fputs("</tbody></table></section>\n",f)!=EOF;
+}
 static bool catalog(FILE *f,const Ledger *l,const char *summary) {
     const Session **rows=malloc((l->len?l->len:1)*sizeof *rows);
     if(!rows) return false;
@@ -283,10 +339,10 @@ static int record(int fd,const char *path,Ledger *l,Event *e) {
     return 0;
 }
 int main(int argc,char **argv) {
-    const char *usage="usage: orbisstats init <ledger> | verify <ledger> | export <ledger> <html> | repair-cache <ledger> | recover <ledger> | record <ledger> <profile> <kind> <id> <seq> <wall-ms> <mono-ms> <title-or-dash>";
+    const char *usage="usage: orbisstats init <ledger> | verify <ledger> | export <ledger> <html> | repair-cache <ledger> | recover <ledger> | import-legacy <ledger> <legacy-log> <html> --own-profile | record <ledger> <profile> <kind> <id> <seq> <wall-ms> <mono-ms> <title-or-dash>";
     if(argc<3) return fail(usage);
     const char *cmd=argv[1],*path=argv[2];
-    bool write_record=!strcmp(cmd,"record"), repair=!strcmp(cmd,"repair-cache"), recover=!strcmp(cmd,"recover"), check=!strcmp(cmd,"verify"), export_view=!strcmp(cmd,"export");
+    bool importing=!strcmp(cmd,"import-legacy"), write_record=!strcmp(cmd,"record"), repair=!strcmp(cmd,"repair-cache"), recover=!strcmp(cmd,"recover"), check=!strcmp(cmd,"verify"), export_view=!strcmp(cmd,"export");
     if(argc==3&&!strcmp(cmd,"init")) {
         int fd=exclusive_output(path);
         if(fd<0) return fail("cannot exclusively create ledger");
@@ -295,7 +351,7 @@ int main(int argc,char **argv) {
         if (close(fd)<0) ok=false;
         return ok?0:fail("cannot initialize ledger");
     }
-    if(!(write_record&&argc==10)&&!(export_view&&argc==4)&&!((check||repair||recover)&&argc==3)) return fail(usage);
+    if(!(importing&&argc==6&&!strcmp(argv[5],"--own-profile"))&&!(write_record&&argc==10)&&!(export_view&&argc==4)&&!((check||repair||recover)&&argc==3)) return fail(usage);
     Event e;
     if(write_record) {
         if(!strcmp(argv[3],"guest")||!strcmp(argv[3],"unknown")) return 0;
@@ -326,18 +382,22 @@ int main(int argc,char **argv) {
         else status=record(fd,path,&l,&e);
     } else if(check) status=verify(path,summary,&l);
     else if(repair) status=snapshot(path,summary)?0:fail("cannot refresh snapshot");
-    else if(export_view) {
-        int out=exclusive_output(argv[3]);
-        if(out<0) status=fail("cannot exclusively create report");
+    else if(export_view||importing) {
+        Legacy legacy={0};
+        bool valid=!importing||load_legacy(argv[3],&l,&legacy);
+        int out=valid?exclusive_output(argv[importing?4:3]):-1;
+        if(!valid) status=fail("invalid or unreadable orbisRPC legacy file");
+        else if(out<0) status=fail("cannot exclusively create report");
         else {
             FILE *o=fdopen(out,"w");
             if(!o) { close(out); status=fail("cannot write report"); }
             else {
-                bool ok=catalog(o,&l,summary);
+                bool ok=catalog(o,&l,summary)&&(!importing||legacy_catalog(o,&legacy));
                 if(fclose(o)!=0) ok=false;
                 status=ok?0:fail("cannot write report");
             }
         }
+        free(legacy.rows);
     }
     fclose(f);free(l.sessions);free(l.hidden);
     return status;
