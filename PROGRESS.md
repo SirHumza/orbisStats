@@ -17,3 +17,7 @@
   with two sessions and 62,000 active / 11,500 uncertain milliseconds.
   [Policy contract and evidence](docs/M1.md). Real PS4 binding and measurements
   remain open.
+- **M1 public-header boundary compiled.** Clang 19 produced an x86-64
+  FreeBSD-target relocatable object for two public user/app declarations,
+  with only those two unresolved symbols. A trustworthy title, focus and
+  suspend observation contract remains unverified. [Probe evidence](docs/M1.md).
