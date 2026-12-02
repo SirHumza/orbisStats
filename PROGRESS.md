@@ -8,3 +8,7 @@
 - **M1, M2 and release gates are not verified.** No PS4 tests, actual power
   cuts, hardware compatibility claims or GoldHEN dataset import. macOS
   build/test also remains to run. [Prior art and ownership](docs/PRIOR_ART.md).
+- **M3 legacy import groundwork passes on Linux.** In a separate labeled section,
+  57 synthetic orbisRPC rows round-trip exactly; one private row and all display
+  names are excluded. Observed totals and input files remain unchanged.
+  [Commands, bounds and limitations](docs/M3.md). Real GoldHEN import is open.

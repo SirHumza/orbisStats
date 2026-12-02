@@ -38,3 +38,15 @@ summary mismatch. A corrupt complete record is not silently discarded.
 No console payload is ready for installation. For cleanup, remove your own
 test ledger, derived `.snapshot` and exported HTML if you no longer want them;
 `make clean` removes only local builds.
+
+## Optional: preview an orbisRPC legacy history
+
+Use a static copy of a known single-profile orbisRPC log you own:
+
+```sh
+./build/orbisstats import-legacy demo.ledger legacy.log imported.html --own-profile
+```
+
+This writes only a new HTML report. Imported seconds are separately labeled,
+not added to observed time. Display names are omitted and private titles are
+filtered from both sections. This prototype does not read GoldHEN's store.

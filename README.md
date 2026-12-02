@@ -9,7 +9,8 @@ is claimed. Start with [INSTALL.md](INSTALL.md) and see [M0 evidence](docs/M0.md
 for measured checks and known limits.
 
 The observed ledger is separate from orbisRPC presence timing and from any
-future imported GoldHEN counters. Raw journals may contain past title IDs.
+future imported GoldHEN counters. A read-only orbisRPC legacy preview is
+available with separate provenance and totals. Raw journals may contain past title IDs.
 Use the filtered HTML report, not a raw journal, when sharing stats.
 
 See [Prompt.md](Prompt.md), [roadmap.md](roadmap.md) and [PRIOR_ART.md](docs/PRIOR_ART.md).
