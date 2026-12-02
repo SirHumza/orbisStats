@@ -9,11 +9,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "event.h"
 
-enum { NAME=64, LINE=384, MAX_GAP=300000, SKEW=5000, SESSION_CAPACITY_LIMIT=1048576 };
-typedef enum { START, STOP, SUSPEND, RESUME, CLOCK_JUMP, PRIVATE, TICK, INVALID } Kind;
+enum { LINE=384, MAX_GAP=300000, SKEW=5000, SESSION_CAPACITY_LIMIT=1048576 };
 static const char *const kinds[]={"START","STOP","SUSPEND","RESUME","CLOCK_JUMP","PRIVATE","TICK"};
-typedef struct { Kind k; uint64_t id, seq, wall, mono; char title[NAME]; } Event;
 typedef struct { uint64_t id, seq, wall, mono, last_played, active, unknown;
     bool closed, paused, unknown_unbounded; Event close_event; char title[NAME]; } Session;
 typedef struct { Session *sessions; size_t len, cap; char (*hidden)[NAME]; size_t hides, hcap;

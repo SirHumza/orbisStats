@@ -179,6 +179,24 @@ def legacy_suite(root):
 
 
 
+def sampler_suite(root, fixture):
+    ledger, report = root / "synthetic-sampler", root / "sampler.html"
+    run("init", ledger)
+    records = subprocess.run([Path(fixture).resolve()], capture_output=True, text=True, check=True)
+    assert not records.stderr
+    for line in records.stdout.splitlines():
+        observe(ledger, *line.split(" "))
+    verify(ledger, 2, 62000, 11500, 1)
+    run("export", ledger, report)
+    html = report.read_text()
+    assert "CUSA-SAMPLED<td>1<td>100500<td>62000<td>11500<td>0" in html
+    assert "CUSA-SWITCHED<td>1<td>174000<td>0<td>0<td>1" in html
+    assert all(x not in html for x in ("CUSA-DEBOUNCED", "CUSA-GUEST", "invalid<id>"))
+    print("ok: sampler mock debounces titles and idle, preserves same session on resume, "
+          "quarantines uncertain time, excludes guests, and routes generation-boundary closes")
+
+
+
 def bench(root):
     n = 100_000
     ledger, report = root / "load", root / "load.html"
@@ -208,3 +226,5 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         suite(Path(tmp))
         legacy_suite(Path(tmp))
+        if "--sampler" in sys.argv:
+            sampler_suite(Path(tmp), sys.argv[sys.argv.index("--sampler") + 1])

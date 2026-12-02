@@ -12,3 +12,8 @@
   57 synthetic orbisRPC rows round-trip exactly; one private row and all display
   names are excluded. Observed totals and input files remain unchanged.
   [Commands, bounds and limitations](docs/M3.md). Real GoldHEN import is open.
+- **M1 portable foreground policy passes on Linux.** The mock sends
+  debounced observations through the actual M0 record/verify/export path,
+  with two sessions and 62,000 active / 11,500 uncertain milliseconds.
+  [Policy contract and evidence](docs/M1.md). Real PS4 binding and measurements
+  remain open.

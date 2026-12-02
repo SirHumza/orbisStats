@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
         code, exe = temp / "mutant.c", temp / "mutant"
         code.write_text(source.replace(before, after))
         subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=c11",
-                        "-O2", str(code), "-o", str(exe)], check=True)
+                        "-O2", "-Isrc", str(code), "-o", str(exe)], check=True)
         p = subprocess.run([sys.executable, str(checker), str(exe)], capture_output=True, text=True)
         assert p.returncode != 0 and "AssertionError" in p.stderr, (name, p.stderr)
         print(f"ok: tests rejected mutant ({name})")
