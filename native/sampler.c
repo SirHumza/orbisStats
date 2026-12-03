@@ -50,6 +50,38 @@ static int32_t allowed_user;
 
 static int append_gap(int64_t wall_at);
 
+static int repair_torn_tail(int fd)
+{
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size < 0) return -1;
+    off_t size = st.st_size;
+    if (size == 0) return 0;
+    char last;
+    if (pread(fd, &last, 1, size - 1) != 1) return -1;
+    if (last == '\n') return 0;
+    off_t cursor = size;
+    off_t floor = size > 4096 ? size - 4096 : 0;
+    off_t truncate_at = -1;
+    char block[256];
+    while (cursor > floor && truncate_at < 0) {
+        off_t begin = cursor - floor > (off_t)sizeof(block)
+                          ? cursor - (off_t)sizeof(block) : floor;
+        size_t want = (size_t)(cursor - begin);
+        ssize_t got = pread(fd, block, want, begin);
+        if (got != (ssize_t)want) return -1;
+        for (ssize_t i = got - 1; i >= 0; i--) {
+            if (block[i] == '\n') {
+                truncate_at = begin + i + 1;
+                break;
+            }
+        }
+        cursor = begin;
+    }
+    if (truncate_at < 0 && floor > 0) return -1;
+    if (truncate_at < 0) truncate_at = 0;
+    return ftruncate(fd, truncate_at) != 0 || fsync(fd) != 0 ? -1 : 0;
+}
+
 static int ensure_directory(const char *path)
 {
     struct stat st;
@@ -102,36 +134,7 @@ static int open_ledger(int32_t user_id)
         flock(ledger_fd, LOCK_EX | LOCK_NB) != 0) return -1;
     /* A crash can leave only the final JSONL line torn. Remove that
      * uncommitted tail before appending so records cannot concatenate. */
-    off_t size = lseek(ledger_fd, 0, SEEK_END);
-    if (size < 0) return -1;
-    if (size > 0) {
-        char last;
-        if (pread(ledger_fd, &last, 1, size - 1) != 1) return -1;
-        if (last != '\n') {
-            off_t cursor = size;
-            off_t floor = size > 4096 ? size - 4096 : 0;
-            off_t truncate_at = -1;
-            char block[256];
-            while (cursor > floor && truncate_at < 0) {
-                off_t begin = cursor - floor > (off_t)sizeof(block)
-                                  ? cursor - (off_t)sizeof(block) : floor;
-                size_t want = (size_t)(cursor - begin);
-                ssize_t got = pread(ledger_fd, block, want, begin);
-                if (got != (ssize_t)want) return -1;
-                for (ssize_t i = got - 1; i >= 0; i--) {
-                    if (block[i] == '\n') {
-                        truncate_at = begin + i + 1;
-                        break;
-                    }
-                }
-                cursor = begin;
-            }
-            if (truncate_at < 0 && floor > 0) return -1;
-            if (truncate_at < 0) truncate_at = 0;
-            if (ftruncate(ledger_fd, truncate_at) != 0 || fsync(ledger_fd) != 0) return -1;
-            st.st_size = truncate_at;
-        }
-    }
+    if (repair_torn_tail(ledger_fd) != 0 || fstat(ledger_fd, &st) != 0) return -1;
     if (st.st_size > 0) return append_gap((int64_t)time(NULL));
     return 0;
 }
@@ -211,7 +214,9 @@ static int commit_run(struct run *run, const struct sample *end)
     start.wall = run->wall_start;
     start.mono_us = run->mono_start_us;
     run->open = 0;
-    if (end->mono_us <= start.mono_us) return append_interval("unknown", run->title_id, &start, end);
+    if (end->mono_us == start.mono_us && end->wall == start.wall) return 0;
+    if (end->mono_us < start.mono_us) return append_gap(end->wall);
+    if (end->mono_us == start.mono_us) return append_interval("unknown", run->title_id, &start, end);
     int64_t wall_delta = end->wall - start.wall;
     int64_t mono_seconds = (int64_t)((end->mono_us - start.mono_us) / 1000000ULL);
     if (start.wall < WALL_MIN || end->wall > WALL_MAX || wall_delta <= 0 ||

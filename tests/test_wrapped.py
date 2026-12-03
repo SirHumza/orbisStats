@@ -159,6 +159,25 @@ class WrappedTests(unittest.TestCase):
             self.assertEqual(recap["uncertain_seconds"], 60)
             self.assertTrue(any("discontinuity marker" in note for note in recap["notes"]))
 
+    def test_native_sampler_output_runs_through_wrapped_cli(self):
+        ledger = ROOT / "build" / "sampler-ledger.jsonl"
+        if not ledger.is_file():
+            self.skipTest("make test generates the native sampler ledger fixture")
+        recap = wrapped.build_recap(wrapped.load_input(ledger), 2026)
+        self.assertEqual(sum(row["seconds"] for row in recap["stats"]), 85)
+        self.assertEqual(recap["uncertain_seconds"], 10)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "wrapped.html"
+            result = subprocess.run(
+                [sys.executable, str(CLI), str(ledger), str(output), "--year", "2026"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            page = output.read_text(encoding="utf-8")
+            self.assertIn("0h 01m", page)
+            self.assertIn("Unknown / excluded interval", page)
+            self.assertIn("0h 00m", page)
+
     def test_goldhen_directory_rejects_symlinked_ini(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

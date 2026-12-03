@@ -365,6 +365,7 @@ def session_recap(payload: dict[str, Any], year: int | None) -> dict[str, Any]:
     uncertain_by_year: dict[int, int] = defaultdict(int)
     notes: list[str] = []
 
+    raw_ranges: list[tuple[dt.datetime, dt.datetime]] = []
     for si, session in enumerate(sessions):
         label = f"sessions[{si}]"
         title, title_id = title_fields(session, label)
@@ -387,6 +388,7 @@ def session_recap(payload: dict[str, Any], year: int | None) -> dict[str, Any]:
             if end <= start:
                 notes.append(f"{item}: backward or empty wall-clock interval; excluded without date placement.")
                 continue
+            raw_ranges.append((start, end))
             if state == "active":
                 elapsed = nonnegative_int(interval.get("active_seconds"), f"{item}.active_seconds")
                 wall_seconds = int((end - start).total_seconds())
@@ -420,14 +422,6 @@ def session_recap(payload: dict[str, Any], year: int | None) -> dict[str, Any]:
         notes.append(f"{payload['gap_count']} recording discontinuity marker(s); intervening time is unknown.")
     if payload.get("unplaced_count"):
         notes.append(f"{payload['unplaced_count']} ledger event(s) lacked a usable title or date and were excluded.")
-    # Check every placeable interval, including trusted active segments.
-    raw_ranges: list[tuple[dt.datetime, dt.datetime]] = []
-    for session in sessions:
-        for interval in session.get("intervals", []):
-            start = parse_utc(interval.get("start_utc"), "interval.start_utc")
-            end = parse_utc(interval.get("end_utc"), "interval.end_utc")
-            if end > start:
-                raw_ranges.append((start, end))
     raw_ranges.sort()
     for previous, current in zip(raw_ranges, raw_ranges[1:]):
         if current[0] < previous[1]:
