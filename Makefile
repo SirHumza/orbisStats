@@ -1,4 +1,5 @@
 HOST_CC ?= clang
+HOST_CFLAGS ?= -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror
 PYTHON ?= python3
 BUILD_DIR := build
 PS4_PAYLOAD_SDK ?=
@@ -7,17 +8,17 @@ PS4_PAYLOAD_SDK ?=
 
 test:
 	mkdir -p $(BUILD_DIR)
-	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -Inative tests/test_foreground.c native/foreground.c -o $(BUILD_DIR)/test_foreground
+	$(HOST_CC) $(HOST_CFLAGS) -O2 -Inative tests/test_foreground.c native/foreground.c -o $(BUILD_DIR)/test_foreground
 	$(BUILD_DIR)/test_foreground
-	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -Inative tests/test_sampler.c native/foreground.c -o $(BUILD_DIR)/test_sampler
+	$(HOST_CC) $(HOST_CFLAGS) -O2 -Inative tests/test_sampler.c native/foreground.c -o $(BUILD_DIR)/test_sampler
 	$(BUILD_DIR)/test_sampler $(BUILD_DIR)/sampler-ledger.jsonl
 	$(PYTHON) -m unittest discover -s tests -v
 
 asan:
 	mkdir -p $(BUILD_DIR)
-	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative tests/test_foreground.c native/foreground.c -o $(BUILD_DIR)/test_foreground_asan
+	$(HOST_CC) $(HOST_CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Inative tests/test_foreground.c native/foreground.c -o $(BUILD_DIR)/test_foreground_asan
 	$(BUILD_DIR)/test_foreground_asan
-	$(HOST_CC) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Inative tests/test_sampler.c native/foreground.c -o $(BUILD_DIR)/test_sampler_asan
+	$(HOST_CC) $(HOST_CFLAGS) -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Inative tests/test_sampler.c native/foreground.c -o $(BUILD_DIR)/test_sampler_asan
 	$(BUILD_DIR)/test_sampler_asan $(BUILD_DIR)/sampler-ledger-asan.jsonl
 
 payload:
