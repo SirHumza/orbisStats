@@ -26,6 +26,20 @@ class PublicationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 publish_report(root, root / "report", "report")
 
+    def test_optional_input_and_its_hardlink_survive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "history"
+            source.touch()
+            mapping = root / "names.json"
+            mapping.write_text("{}")
+            alias = root / "alias"
+            os.link(mapping, alias)
+            for path in (mapping, alias):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    publish_report(source, path, "report", None, mapping)
+                self.assertEqual(path.read_text(), "{}")
+
     def test_failed_flush_preserves_previous_report(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "history"

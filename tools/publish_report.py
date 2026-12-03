@@ -5,8 +5,11 @@ import tempfile
 from pathlib import Path
 
 
-def publish_report(source: Path, output: Path, report: str) -> None:
-    if output.is_symlink() or (output.exists() and output.samefile(source)):
+def publish_report(source: Path, output: Path, report: str, *other_inputs: Path | None) -> None:
+    inputs = (source, *other_inputs)
+    if output.is_symlink() or (output.exists() and any(
+        item is not None and output.samefile(item) for item in inputs
+    )):
         raise ValueError("choose a separate regular file for the report")
     if source.is_dir() and output.resolve().is_relative_to(source.resolve()):
         raise ValueError("save the report outside the source directory")

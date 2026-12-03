@@ -75,3 +75,31 @@ cannot be assigned invented dates. The reference-console leader values are
 historical evidence only and must not be presented as another user's recap or
 used to synthesize its missing 55 rows. A native adapter requires verification
 of GoldHEN’s actual format and units. See the [canonical plan](plan.md).
+
+
+## 8. Native GoldHEN adapter evidence
+
+The [official GoldHEN repository](https://github.com/GoldHEN/GoldHEN) lists
+features but does not publish a play-stats file schema or units in its README.
+Its README states that project source code is private. Without raw reference
+records or a documented export, a direct adapter cannot be verified; normalized
+JSON remains an explicit interchange input. No console was accessed for this
+implementation.
+
+## 9. Archived GoldHEN INI evidence
+
+A read-only local archive contains per-title INI files with one
+`[GoldHEN Game Stats]` section and `Time_Played` / `Game_Starts` decimal
+counters. The adjacent backup README identifies the directory as GoldHEN
+per-title playtime stats; an adjacent audit report labels one `Time_Played`
+observation in seconds. That is local operator evidence, not an official GoldHEN
+unit specification, so orbisStats preserves raw values by default and requires
+an explicit operator override before converting them to time. One archived
+file has an empty title ID (`.ini`); it is excluded from title totals and noted
+as missing coverage. Raw personal rows and totals are intentionally not stored
+in this repository.
+
+The native PS4 foreground sampler reuses the direct SystemService API pattern
+from orbisRPC. UserService is linked only to read the foreground user and gate
+each sample against a local allowlist; it fails closed. No personal profile ID
+is rendered or committed.

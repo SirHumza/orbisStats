@@ -1,6 +1,3 @@
 build/
-build-*/
-*.o
-*.elf
-*.pkg
-.DS_Store
+__pycache__/
+*.py[cod]

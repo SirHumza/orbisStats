@@ -2,31 +2,34 @@
 
 ## Mission
 
-Build a local, offline PlayStation Wrapped recap from GoldHEN's imported
-per-title play statistics. The output is a self-contained HTML page showing
-lifetime time, launches, and memorable titles.
+Build private, offline PlayStation Wrapped recaps from GoldHEN lifetime
+counters and locally observed play sessions. The host exporter creates a
+self-contained HTML file. The native PS4 sampler stores per-profile JSONL
+intervals on console for later local export.
 
-## Product boundary
+## Privacy and data rules
 
-The first milestone is a lifetime recap because current GoldHEN evidence has
-aggregate counters without verified per-session dates. This is not the product
-ceiling: later period and calendar-year recaps may use dated local sessions or
-verified GoldHEN snapshot deltas with explicit coverage. Never invent dates or
-activity. Account for suspend/resume uncertainty and clock jumps before
-assigning time to a period. Label every GoldHEN value as imported and keep it
-separate from observed sessions; duration values may be approximate. Verify
-GoldHEN native format and units before implementing a direct adapter.
+- No upload, account, telemetry, leaderboard, or social comparison.
+- Default deny recording until a user explicitly configures a local profile ID.
+  Check that same foreground user before and after every sample and segregate
+  ledgers by profile. Failed identity checks record nothing.
+- Keep GoldHEN imports labeled and separate from observed sessions. Default
+  `Time_Played` to raw units; require explicit operator selection to treat it as
+  seconds because the official format/unit specification is unavailable.
+- Exclude private and non-game title IDs before aggregation. Do not use the CUSA
+  prefix as a game classifier.
+- Suspend/resume gaps and clock discrepancies remain unknown, never active time.
+- No date claims from lifetime aggregates. Period recaps need dated sessions or
+  validated, explicitly covered snapshot deltas.
+- Escape imported strings and publish through the atomic source-preserving
+  helper; no scripts, remote assets, or network requests in HTML.
 
-Do not add a console sampler, remote service, account, leaderboard, telemetry,
-or session-ledger system to this project scope. See [plan.md](plan.md) for the
-canonical data contract, export requirements, and acceptance criteria.
+## Native modules
 
-## Data and output
+Daemon-world payload imports use `libkernel_web`, `libSceLibcInternal`,
+`libSceSystemService`, plus `libSceUserService` only for explicit per-profile
+foreground identity checks. That addition enforces the default-deny privacy
+boundary; failure to load or query UserService disables recording. Never link
+`libkernel.so` or an app-world module.
 
-Accept normalized JSON records containing a title or title ID, non-negative
-integer launch count, and non-negative integer playtime seconds. Preserve the
-source label. The normalized format is not GoldHEN’s native format. Verify the
-actual file format and units before adding a read-only native adapter; never
-guess them silently. Export an offline HTML recap with total playtime, total
-launches, record count, longest-played title, most-launched title, and up to five
-top titles by time. Escape imported text and render only allowlisted fields.
+See [plan.md](plan.md) for normalized schemas, commands, and acceptance criteria.
