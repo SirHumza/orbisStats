@@ -510,13 +510,17 @@ def snapshot_recap(payload: dict[str, Any], year: int) -> dict[str, Any]:
             row = stats.setdefault(key, new_stats(title))
             row["launches"] += launches
             row["seconds"] += seconds
-        accepted_ranges.append((start, end))
+        if accepted_ranges and accepted_ranges[-1][1] == start:
+            accepted_ranges[-1] = (accepted_ranges[-1][0], end)
+        else:
+            accepted_ranges.append((start, end))
     if not accepted_ranges:
         notes.append(f"No valid snapshot delta is fully inside UTC year {year}.")
         coverage = f"No verified delta coverage in UTC year {year}"
     else:
-        starts, ends = zip(*accepted_ranges)
-        coverage = f"{min(starts).isoformat()} to {max(ends).isoformat()} (valid snapshot intervals only)"
+        coverage = "Verified UTC intervals: " + "; ".join(
+            f"{start.isoformat()} to {end.isoformat()}" for start, end in accepted_ranges
+        )
     if uncertain_seconds:
         notes.append("Excluded intervals are not assigned to a year total.")
     return {
@@ -564,9 +568,9 @@ def render(recap: dict[str, Any]) -> str:
     total_time = sum(metric(row) for row in stats)
     launches_available = recap["launches_available"]
     total_launches = sum(row["launches"] for row in stats) if launches_available else None
-    most_played = max(stats, key=metric, default=None)
-    most_launched = max(stats, key=lambda row: row["launches"], default=None) if launches_available else None
-    top = stats[:5]
+    most_played = next((row for row in stats if metric(row) > 0), None)
+    most_launched = max((row for row in stats if row["launches"] > 0), key=lambda row: row["launches"], default=None) if launches_available else None
+    top = [row for row in stats if metric(row) > 0][:5]
     peak = max((metric(row) for row in top), default=0)
     esc = lambda value: html.escape(str(value), quote=True)
     ranked = "".join(
@@ -575,11 +579,11 @@ def render(recap: dict[str, Any]) -> str:
         + '<div class="track"><i style="width:' + str(round(metric(row) * 100 / peak) if peak else 0)
         + '%"></i></div></li>' for row in top
     ) or '<li class="empty">No trusted active playtime in this recap.</li>'
-    most_played_title = esc(most_played["title"]) if most_played else "No games yet"
-    most_launched_title = esc(most_launched["title"]) if most_launched else "No games yet"
+    most_played_title = esc(most_played["title"]) if most_played else "No recorded leader"
+    most_launched_title = esc(most_launched["title"]) if most_launched else "No recorded leader"
     most_played_time = format_metric(metric(most_played)) if most_played else "No time recorded"
     most_launched_count = f'{most_launched["launches"]:,}' if most_launched else "Not recorded"
-    most_launched_time = " · " + fmt_time(most_launched["seconds"]) if most_launched else ""
+    most_launched_time = " · " + format_metric(metric(most_launched)) if most_launched else ""
     launches_label = "Launches" if launches_available else "Launches in input"
     launches_value = f"{total_launches:,}" if launches_available else "Not recorded"
     most_launched_title = most_launched_title if launches_available else "Not available"
