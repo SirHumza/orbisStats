@@ -91,6 +91,18 @@ static int ensure_directory(const char *path)
     return 0;
 }
 
+static int parse_allowed_user_id(const char *text, int32_t *out)
+{
+    char *end = NULL;
+    errno = 0;
+    long value = strtol(text, &end, 10);
+    if (errno || end == text || value < 0 || value > INT32_MAX) return -1;
+    while (*end == '\n' || *end == '\r' || *end == ' ' || *end == '\t') end++;
+    if (*end) return -1;
+    *out = (int32_t)value;
+    return 0;
+}
+
 static int read_allowed_user(int32_t *out)
 {
     int fd = open(ALLOWED_USER_PATH, O_RDONLY | O_NOFOLLOW);
@@ -108,14 +120,7 @@ static int read_allowed_user(int32_t *out)
     close(fd);
     if (n <= 0 || trailing != 0) return -1;
     text[n] = 0;
-    char *end = NULL;
-    errno = 0;
-    long value = strtol(text, &end, 10);
-    if (errno || end == text || value < INT32_MIN || value > INT32_MAX) return -1;
-    while (*end == '\n' || *end == '\r' || *end == ' ' || *end == '\t') end++;
-    if (*end) return -1;
-    *out = (int32_t)value;
-    return 0;
+    return parse_allowed_user_id(text, out);
 }
 
 static int open_ledger(int32_t user_id)

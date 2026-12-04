@@ -102,10 +102,21 @@ static void test_stable_approved_user_sampling(void)
     assert(!result.valid); /* A different foreground user is never recorded. */
 }
 
+static void test_allowlist_profile_id_validation(void)
+{
+    int32_t user_id = -1;
+    assert(parse_allowed_user_id("7\n", &user_id) == 0 && user_id == 7);
+    assert(parse_allowed_user_id("0", &user_id) == 0 && user_id == 0);
+    assert(parse_allowed_user_id("-1", &user_id) == -1);
+    assert(parse_allowed_user_id("2147483648", &user_id) == -1);
+    assert(parse_allowed_user_id("7 trailing", &user_id) == -1);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     test_stable_approved_user_sampling();
+    test_allowlist_profile_id_validation();
     test_tail_repair();
     ledger_fd = open(argv[1], O_WRONLY | O_CREAT | O_TRUNC, 0600);
     assert(ledger_fd >= 0);
